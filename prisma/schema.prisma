@@ -18,5 +18,34 @@ model User{
   username String 
   email String @unique
   password String
+  orders order[]
   createdAt DateTime @default(now())
+}
+enum side{
+  buy
+  sell
+}
+enum orderType{
+  maker
+  taker
+}
+model order{
+  id  Int @id @default(autoincrement())
+  userid Int 
+  user User @relation(fields: [userid], references: [id])
+  side side
+  price Float
+  quantity Int
+  type orderType
+  filledQty Int @default(0)
+  status String @default("pending")
+  createdAt DateTime @default(now())  
+  fills fills[]
+}
+
+model fills{
+  id Int @id @default(autoincrement())
+  orderId Int
+  order order @relation(fields: [orderId], references: [id])
+
 }
