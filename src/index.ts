@@ -5,14 +5,13 @@ import jwt from "jsonwebtoken"
 import cookieParser from "cookie-parser"
 const app=express();
 import {signupSchema,signinSchema} from "./validation"
+import { userAuth } from "../middelware/userAuth";
 
 app.use(express.json());
 app.use(cookieParser());
 
 app.post("/signup",async(req,res)=>{
-    // const username=req.body.username;
-    // const email=req.body.email;
-    // const password=req.body.password;
+    
     const signupData=signupSchema.safeParse(req.body);
     if(!signupData.success){
          res.status(403).json({
@@ -50,9 +49,7 @@ app.post("/signup",async(req,res)=>{
     res.send("signup succesfully !")
 });
 app.post("/signin",async(req,res)=>{
-    // const email=req.body.email;
-    // const password=req.body.password;
-
+   
     const signinData=signinSchema.safeParse(req.body);
        if(!signinData.success){
          res.status(403).json({
@@ -92,6 +89,13 @@ app.post("/signin",async(req,res)=>{
         message:checkUser.username+"signin succesfully !"
     })
 });
+app.post('/order', userAuth ,async(req,res)=>{
+    const userId= req.userid;
+    res.json({
+        userid_:userId,
+        message:"Order placed ! "
+    })
+})
 app.listen(4000,()=>{
     console.log("server is running on port 4000");
 });
