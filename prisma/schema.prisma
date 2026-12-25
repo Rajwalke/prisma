@@ -26,8 +26,8 @@ enum side{
   sell
 }
 enum orderType{
-  maker
-  taker
+  market
+  limit
 }
 model order{
   id  Int @id @default(autoincrement())
@@ -48,4 +48,11 @@ model fills{
   orderId Int
   order order @relation(fields: [orderId], references: [id])
 
+}
+
+model stock{
+  id Int @id @default(autoincrement())
+  stockName String
+  symbol String
+  perSharePrice Float
 }

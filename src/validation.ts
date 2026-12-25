@@ -11,6 +11,15 @@ export const signupSchema=z.object({
       .regex(/[^A-Za-z0-9]/, 'At least one symbol  in password')
 })
 
+export const orderSchema=z.object({
+  side:z.enum(["buy" , "sell"]),
+  type:z.enum(["limit","market"]),
+  stockId:z.int(),
+  perSharePrice:z.float64(),
+  stockSymbol:z.string(),
+  totalQuantity:z.int()
+})
+
 export const signinSchema=z.object({
     email:z.email(),
        password:z.string().min(6,"Please enter atleast 6 digit password")

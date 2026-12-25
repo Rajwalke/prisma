@@ -4,11 +4,34 @@ import bcrypt from "bcrypt"
 import jwt from "jsonwebtoken"
 import cookieParser from "cookie-parser"
 const app=express();
-import {signupSchema,signinSchema} from "./validation"
+import {signupSchema,signinSchema,orderSchema} from "./validation"
 import { userAuth } from "../middelware/userAuth";
+import { useId } from "react";
 
 app.use(express.json());
 app.use(cookieParser());
+const balances = [
+  {
+    userId: 1,
+    asset: "INR",
+    available: 10000,
+    locked: 0
+  },
+  {
+    userId: 1,
+    asset: "SOL",
+    available: 5,
+    locked: 0
+  },
+  {
+    userId: 2,
+    asset: "INR",
+    available: 5000,
+    locked: 2000
+  }
+];
+
+
 
 app.post("/signup",async(req,res)=>{
     
@@ -89,8 +112,67 @@ app.post("/signin",async(req,res)=>{
         message:checkUser.username+"signin succesfully !"
     })
 });
-app.post('/order', userAuth ,async(req,res)=>{
+app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(req,res)=>{
     const userId= req.userid;
+    const schemaData=orderSchema.safeParse({
+        ...req.params,...req.body
+    });
+
+    console.log("Schema Data",schemaData);
+    if(!schemaData.success){
+        res.status(403).json({
+            message:schemaData.error?.issues[0]?.message
+        });
+        return;
+    }
+    const {side,stockSymbol,stockId,totalQuantity,perSharePrice,type}=schemaData.data;
+     const stockInfo=await prisma.stock.findUnique({
+            where:{
+                id:stockId
+            }
+        })
+        if(!stockInfo){
+            res.status(403).json({
+                message:"Stock Not Fond"
+            });
+            return;
+        }
+    if(side==="buy"){
+       const totalStockPrice:number= stockInfo?.perSharePrice * totalQuantity
+        
+        const checkBalance =balances.find((index)=>{
+            if(index.userId===userId &&  index.asset==="INR") return index;
+        });
+        if(!checkBalance){
+            res.status(403).json({
+                message:"INR balance not found"
+            });
+            return;
+        }
+        if(checkBalance?.available  <totalStockPrice){
+            res.status(403).json({
+                message:"Insufficent balance to buy this stock !"
+            });
+            return
+        }
+        
+        // check the type
+        const typeOfOrder : "market" | "limit" =(stockInfo.perSharePrice === perSharePrice) ?  "market" : "limit"
+        const orderPlaced=await prisma.order.create({
+            data:{
+                userid:userId,
+                side:side,
+                price:totalStockPrice,
+                quantity:totalQuantity,
+                type:typeOfOrder,
+                filledQty:0,
+            }
+        })
+        
+    }else{
+
+    }
+
     res.json({
         userid_:userId,
         message:"Order placed ! "
