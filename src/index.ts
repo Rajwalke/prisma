@@ -19,6 +19,7 @@ const balances = [
   },
   {
     userId: 1,
+    stockid:1,
     asset: "SOL",
     available: 5,
     locked: 0
@@ -113,7 +114,8 @@ app.post("/signin",async(req,res)=>{
     })
 });
 app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(req,res)=>{
-    const userId= req.userid;
+    const userId= req.userid!;
+    
     const schemaData=orderSchema.safeParse({
         ...req.params,...req.body
     });
@@ -137,8 +139,10 @@ app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(
             });
             return;
         }
+    const typeOfOrder : "market" | "limit" =(stockInfo.perSharePrice === perSharePrice) ?  "market" : "limit"
+    
     if(side==="buy"){
-       const totalStockPrice:number= stockInfo?.perSharePrice * totalQuantity
+    const totalStockPrice:number=perSharePrice * totalQuantity;
         
         const checkBalance =balances.find((index)=>{
             if(index.userId===userId &&  index.asset==="INR") return index;
@@ -157,7 +161,6 @@ app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(
         }
         
         // check the type
-        const typeOfOrder : "market" | "limit" =(stockInfo.perSharePrice === perSharePrice) ?  "market" : "limit"
         const orderPlaced=await prisma.order.create({
             data:{
                 userid:userId,
@@ -168,9 +171,41 @@ app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(
                 filledQty:0,
             }
         })
-        
+        if(!orderPlaced){
+            res.status(403).json({
+                message:"Somehting went wrong"
+            });
+            return;
+        }
     }else{
+        // total qunaity user selected of that stock have the user in balance 
+        const totalStockPrice:number= perSharePrice * totalQuantity
 
+        const checkQantity=balances.find((i)=>i.userId===userId && i.stockid===stockId);
+        if(!checkQantity){
+            res.status(403).json({
+                message:"You don't have shares in your pocket!"
+            });
+            return;
+        }
+
+        if(totalQuantity>checkQantity?.available){
+            res.status(403).json({
+                message:"you have only "+checkQantity.available+" shares of "+ checkQantity.asset 
+            });
+            return;
+        }
+
+           const orderPlaced=await prisma.order.create({
+            data:{
+                userid:userId,
+                side:side,
+                price:totalStockPrice,
+                quantity:totalQuantity,
+                type:typeOfOrder,
+                filledQty:0,
+            }
+        })
     }
 
     res.json({
