@@ -28,3 +28,7 @@ export const signinSchema=z.object({
          .regex(/[0-9]/, 'At least one number  in password')
          .regex(/[^A-Za-z0-9]/, 'At least one symbol  in password')
 })
+
+export const deleteOrderSchema=z.object({
+  orderId:z.coerce.number().int()
+})

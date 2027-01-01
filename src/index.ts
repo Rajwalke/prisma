@@ -4,13 +4,15 @@ import bcrypt from "bcrypt"
 import jwt from "jsonwebtoken"
 import cookieParser from "cookie-parser"
 const app=express();
-import {signupSchema,signinSchema,orderSchema} from "./validation"
+import {signupSchema,signinSchema,orderSchema,deleteOrderSchema} from "./validation"
 import { userAuth } from "../middelware/userAuth";
 import { useId } from "react";
+import { Param } from "@prisma/client/runtime/client";
+import { Prisma } from "../generated/prisma/client";
 
 app.use(express.json());
 app.use(cookieParser());
-const balances = [
+let balances = [
   {
     userId: 1,
     asset: "INR",
@@ -31,8 +33,6 @@ const balances = [
     locked: 2000
   }
 ];
-
-
 
 app.post("/signup",async(req,res)=>{
     
@@ -159,12 +159,25 @@ app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(
             });
             return
         }
-        
+        // balance locked for this order
+        const lockedBalanced=balances.find((index)=>{
+            if(index.userId===userId && index.asset==='INR'){
+                index.locked+=totalStockPrice;
+                index.available-=totalStockPrice
+            };
+        })
+        if(!lockedBalanced){
+            res.status(403).json({
+                message:"Server error : balanced not locked"
+            });
+            return;
+        }
         // check the type
         const orderPlaced=await prisma.order.create({
             data:{
                 userid:userId,
                 side:side,
+                stockId:stockId,
                 price:totalStockPrice,
                 quantity:totalQuantity,
                 type:typeOfOrder,
@@ -195,6 +208,12 @@ app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(
             });
             return;
         }
+        const lockedStock=balances.find((i)=>{
+            if(i.userId===userId && i.stockid===stockId){
+                i.available-=totalQuantity;
+                i.locked+=totalQuantity ;
+            }
+        });
 
            const orderPlaced=await prisma.order.create({
             data:{
@@ -212,6 +231,72 @@ app.post('/order/:side/:stockId/:totalQuantity/:perSharePrice', userAuth ,async(
         userid_:userId,
         message:"Order placed ! "
     })
+})
+app.delete("/order/:orderId",userAuth,async(req,res)=>{
+    try{
+    const userId=req.userid;
+    const input=deleteOrderSchema.safeParse(req.params);
+        if(!input.success){
+        res.status(403).json({
+            message:"Order ID is Invalide !"
+        });
+        return;
+    }
+    const orderId=input.data.orderId;
+
+    const orderInfo=await prisma.order.findUnique({
+        where:{
+            id : orderId,
+            userid:userId
+        }
+    });
+    if(!orderInfo){
+        res.status(404).json({
+            message:"order Not found"
+        });
+        return;
+    }
+
+    if(orderInfo.side==="buy"){
+        const stockBalanceInfo=balances.find((i)=>{
+            if(i.asset==='INR' && i.userId===userId){
+                let remaningStockValue=(orderInfo.price) * (orderInfo.quantity - orderInfo.filledQty);
+                i.locked-=remaningStockValue;
+                i.available+=remaningStockValue;
+            }
+        })
+    }else{
+        const stockBalanceInfo=balances.find((i)=>{
+            if(i.userId===userId && i.stockid===orderInfo.stockId){
+                i.available+=i.locked ;
+                i.locked=0;
+            }
+        });
+    }
+
+    const deleteOrder=await prisma.order.delete({
+        where:{
+            id:orderId,
+        }
+    });
+
+    res.status(200).json({
+        message:"order Deleted "
+    });
+    }catch(err){
+        const error = err as { code?: string };
+
+        if(error.code==="P2025"){
+            res.status(403).json({
+                message:"Invalide Order ID !"
+            });
+            return;
+        }
+            res.status(500).json({
+        message: "Internal server error"
+    });
+
+    }
 })
 app.listen(4000,()=>{
     console.log("server is running on port 4000");
